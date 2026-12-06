@@ -1,0 +1,107 @@
+# =====================================================================
+#  Helmet compliance project - central configuration
+#  ---------------------------------------------------------------
+#  Every script reads this file (use --config to point to another one).
+#  Command-line arguments always override the values here.
+#  Relative paths are resolved relative to THIS file's folder,
+#  so the same config works locally and in Colab.
+# =====================================================================
+
+paths:
+  # Folder that contains data.yaml and train/ valid/ test/ (Roboflow export)
+  # Leak-free copy made by scripts/resplit_dataset.py
+  # (original Roboflow export = same path without "_grouped")
+  dataset_dir: "C:/Users/Local-Admin/Desktop/Helmet Detection.v1-augmented-dataset.yolov11_grouped"
+  # data.yaml used for training/evaluation. null = <dataset_dir>/data.yaml
+  # (scripts/check_dataset.py rewrites that file with absolute paths)
+  data_yaml: null
+  # Where every script writes its results
+  output_dir: outputs
+
+# ---------------------------------------------------------------------
+# What each class name in data.yaml MEANS for the violation logic.
+# The names must match data.yaml exactly (note: "motocycle" is spelled
+# that way in the dataset - we keep it instead of relabelling).
+# ---------------------------------------------------------------------
+classes:
+  motorcycle: [motocycle]
+  # every class that is a person sitting on a motorcycle
+  rider: [passenger, with_helmet, without_helmet]
+  # rider classes that tell us the helmet status
+  helmet: [with_helmet]
+  no_helmet: [without_helmet]
+  # any other rider class (here: passenger = a person BEHIND the driver)
+  # counts as a rider whose helmet status is unknown (never flagged for no-helmet)
+  # Names shown in printed tables, videos and CSVs (training keeps the
+  # original data.yaml names, so labels never need to change)
+  display_names:
+    motocycle: motorcycle
+    with_helmet: helmet
+    without_helmet: no_helmet
+    passenger: passenger
+
+dataset_check:
+  samples_per_split: 4        # images saved with labels drawn, per split
+  near_duplicate_check: true  # compare image fingerprints across splits
+  hash_max_distance: 5        # 0-64; smaller = only near-identical images count
+  seed: 0
+
+train:
+  model: yolo11n.pt           # yolo11n.pt (fast) or yolo11s.pt (more accurate)
+  imgsz: 640                  # 640 or 960 (images were exported at 960x960)
+  epochs: 100
+  batch: 16
+  patience: 20                # stop early if val mAP doesn't improve for 20 epochs
+  device: null                # null = GPU 0 if available, else cpu
+  workers: 2
+  seed: 0
+  project: runs              # each run is saved in <project>/<name>
+  name: null                  # null = "<model>_<imgsz>", e.g. yolo11n_640
+  # YOLO's built-in augmentation, applied ON TOP of Roboflow's augmentation.
+  #   default = Ultralytics defaults (mosaic, HSV, flip, scale, ...)
+  #   light   = milder version (try this if results look worse)
+  #   none    = turn it all off
+  augment_preset: default
+  # Fine-tune single values on top of the preset, e.g. {mosaic: 0.5, degrees: 0}
+  augment_overrides: {}
+
+evaluate:
+  weights: null               # null = best.pt of the run named in train:
+  split: test                 # val or test
+  imgsz: null                 # null = same imgsz the run was trained with
+  conf: 0.001                 # low conf is standard for computing mAP
+  iou: 0.7
+  num_samples: 8              # sample prediction images to save
+  sample_conf: 0.25           # conf threshold for those sample images
+  output_dir: outputs/eval
+
+track:
+  # Traffic video for the demo (or pass --video). For now a slideshow of still
+  # photos; replace it with the video you record for the presentation.
+  video: "C:/Users/Local-Admin/Desktop/Helmet Detection/data/demo/demo_from_images.mp4"
+  # own        = your trained model gives motorcycles AND riders
+  # coco_moto  = COCO yolo11n.pt gives motorcycles, your model gives riders
+  # coco_only  = COCO model for motorcycles and persons (no helmet info!)
+  #              -> only for testing the pipeline before you have a model
+  mode: own
+  weights: null               # your trained model; null = best.pt of the train run
+  coco_model: yolo11n.pt
+  tracker: bytetrack.yaml     # Ultralytics' built-in ByteTrack settings
+  imgsz: null                 # null = the size the model was trained with (640 or 960)
+  conf: 0.25
+  iou: 0.5
+  device: null
+  # --- assigning riders to motorcycles ---
+  head_reach: 0.6             # HEAD_REACH: extend the motorcycle box UPWARD by 0.6 x its height
+  side_margin: 0.15           # and sideways by 0.15 x its width (each side)
+  min_height_ratio: 0.3       # rider box must be >= 0.3 x bike height, otherwise it is a
+                              # rider of a bike further back (0 = switch this check off)
+  must_touch: true            # rider box must overlap the bike box (rejects pedestrians
+                              # behind the bike); set false if riders are head-only boxes
+  # --- violation rules (riders per frame = max(passengers + 1, helmet boxes)) ---
+  min_frames: 15              # MIN_FRAMES: a bike must be seen this many frames before judging it
+  nohelmet_hits: 5            # NOHELMET_HITS: no_helmet must be seen on the bike in >= this many frames
+  max_riders: 2               # MAX_RIDERS: flag if estimated riders > this (driver + 1 passenger)
+  rider_percentile: 75        # robust rider estimate = this percentile of per-frame counts
+  max_frames: null            # stop after N frames (useful for quick tests)
+  output_dir: outputs/track

@@ -1,0 +1,10 @@
+# NVIDIA GPU: install the CUDA build of PyTorch FIRST, e.g.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+# (without it, pip installs the CPU-only build on Windows; everything still works, just slower)
+ultralytics>=8.3.0      # YOLO11 + built-in ByteTrack (also installs torch, opencv, numpy, matplotlib)
+lap>=0.5.12             # linear assignment solver used by ByteTrack
+pyyaml>=6.0
+pytest>=7.0             # tests/test_violation_logic.py
+pandas>=2.0             # tables in the notebooks
+ipykernel>=6.0          # run notebooks/local_train.ipynb in VS Code or Jupyter
+notebook>=7.0           # optional: "jupyter notebook" in the browser

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+outputs/
+runs/
+runs_archive/
+*.pt
+*.mp4
+*.mov
+*.MOV
+.ipynb_checkpoints/
