@@ -1,0 +1,106 @@
+/* Slide styles for the helmet detection presentation.
+   Modelled on the AUPP course decks (Quarto revealjs + small custom CSS). */
+
+/* ---------- colour helpers (use as [text]{.blue}) ---------- */
+.blue       { color: #345a8b; }
+.light-blue { color: #394ae0; }
+.red        { color: #b42121; }
+.green      { color: #53a343; }
+.orange     { color: #e2a555; }
+.grey       { color: #8a929c; }
+
+/* ---------- headings ---------- */
+.reveal h1, .reveal h2, .reveal h3 { color: #345a8b; }
+.reveal h2 { font-size: 1.45em; }
+
+/* thin rule under a slide title */
+.hline {
+  border-top: 2px solid #b2b9c3;
+  margin: 10px 0 5px 0;
+}
+
+/* ---------- fixed padding on every standard slide ---------- */
+.reveal .slides section {
+  padding: 20px 40px !important;
+  box-sizing: border-box !important;
+  height: 100%;
+}
+#title-slide { padding-top: 5% !important; }
+
+/* ---------- section divider slides (level-1 headers) ---------- */
+.reveal .slides section.level1 {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  align-items: center !important;
+  padding: 0 !important;
+}
+.reveal .slides section.level1 h1 { font-size: 2.2em; text-align: center; }
+
+/* ---------- big-number cards ---------- */
+.stats {
+  display: flex;
+  gap: 24px;
+  justify-content: center;
+  margin-top: 20px;
+}
+.stat {
+  flex: 1;
+  border: 2px solid #345a8b;
+  border-radius: 12px;
+  padding: 18px 10px;
+  text-align: center;
+}
+.stat .num {
+  display: block;
+  font-size: 1.9em;
+  font-weight: 700;
+  color: #345a8b;
+  line-height: 1.1;
+}
+.stat .lbl {
+  display: block;
+  font-size: 0.8em;
+  color: #444;
+  margin-top: 6px;
+}
+.stat.alert { border-color: #b42121; }
+.stat.alert .num { color: #b42121; }
+
+/* ---------- pipeline boxes: Detect -> Track -> Decide ---------- */
+.flow {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  margin: 20px 0;
+}
+.flow .step {
+  flex: 1;
+  background: #345a8b;
+  color: #fff;
+  border-radius: 12px;
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 0.85em;
+}
+.flow .step strong { display: block; font-size: 1.3em; margin-bottom: 6px; }
+.flow .arrow { align-self: center; font-size: 1.6em; color: #345a8b; }
+
+/* ---------- small text ---------- */
+.footnote { font-size: 0.75em; color: #666; margin-top: 4px; }
+.caption  { font-size: 0.75em; color: #666; text-align: center; margin-top: 2px; }
+
+/* tables: a bit smaller and centred */
+.reveal table { font-size: 0.85em; margin: 10px auto; }
+.reveal table th { color: #345a8b; }
+.reveal table td.win, .reveal table .win { color: #53a343; font-weight: 700; }
+
+/* vertical space helper: [ ]{.vspace style="--space: 40px"} */
+.vspace { margin-top: var(--space, 20px) !important; display: block; }
+
+/* ---------- title slide: long title, so a bit smaller ---------- */
+#title-slide .title { font-size: 1.45em; line-height: 1.2; }
+#title-slide .subtitle { font-size: 0.9em; line-height: 1.5; }
+#title-slide .quarto-title-author-name { font-size: 0.9em; }
+.who { font-size: 0.85em; color: #333; }

@@ -1,0 +1,377 @@
+---
+title: "{{< fa motorcycle >}} Automated Motorcycle Safety Compliance System"
+subtitle: |
+  [Helmet Detection and Passenger Capacity Monitoring at Cambodian Intersections]{.blue}
+  <br><br>
+  [Under the Supervision of: **Dr. Rottana LY**]{.who}
+  <br>
+  [Submitted by: **HUON Sokraingsey, LIM Bunheng, CHENG Mengsrun, OU Dewyn**]{.who}
+number-sections: true
+format:
+  revealjs:
+    theme: default
+    css: css/styles.css
+    slide-number: c/t
+    show-slide-number: all
+    progress: true
+    hash: true
+    controls: true
+    controls-layout: edges
+    center: false
+    transition: fade
+    menu:
+      side: left
+      numbers: true
+      markers: false
+    footer: "AIN 320 · Motorcycle Safety Compliance System"
+    embed-resources: true
+---
+
+## Content {.unnumbered .unlisted}
+
+<div class="hline"></div>
+
+1. Problem & Goals
+2. Our Dataset
+3. Method: Detect, Track, Decide
+4. Training & Results
+5. Live Demo
+6. Limits & Next Steps
+
+::: notes
+Quick roadmap: why the problem matters, our own Phnom Penh dataset, how the system works, how good it is, the demo, and what we would improve.
+:::
+
+# Problem & Goals
+
+## The Problem
+
+<div class="hline"></div>
+
+:::: {.columns}
+::: {.column width="58%"}
+- Motorcycles are **most vehicles** on Cambodian roads.
+- Helmet checks rely on **manual police checkpoints**.
+- That is **hard to scale**.
+:::
+
+::: {.column width="42%"}
+![](img/street_day.png){width="100%"}
+:::
+::::
+
+::: notes
+In Cambodia many people ride motorcycles, but checking helmets by hand does not scale. Riders without helmets and bikes carrying 3 or more people are common. Our idea: check this automatically from traffic video.
+:::
+
+## Our Goals
+
+<div class="hline"></div>
+
+| # | Objective | Task |
+|:-:|:--|:--|
+| 1 | **Find bikes** | Detect and track every motorcycle |
+| 2 | **Check helmets** | Helmet or no helmet, per rider |
+| 3 | **Count riders** | Catch overloaded bikes |
+
+::: {.fragment}
+**Output:** annotated video + CSV of violations.
+:::
+
+::: notes
+Three objectives: vehicle localization, helmet classification, capacity monitoring. The deliverable is a demo on recorded traffic video, no edge deployment.
+:::
+
+# Our Dataset
+
+## Our Own Phnom Penh Dataset
+
+<div class="hline"></div>
+
+- Collected **ourselves on Phnom Penh streets**.
+- Labelled and augmented in **Roboflow**.
+
+:::: {.stats}
+::: {.stat}
+[803]{.num}
+[original photos]{.lbl}
+:::
+::: {.stat}
+[1,837]{.num}
+[images]{.lbl}
+:::
+::: {.stat}
+[15,725]{.num}
+[boxes]{.lbl}
+:::
+::::
+
+::: notes
+iPhone photos and videos, not a public benchmark. Roboflow augmentation: flip, plus/minus 10 degree rotation, brightness, blur, noise; 960 by 960 images. Four classes.
+:::
+
+## Four Detection Classes
+
+<div class="hline"></div>
+
+:::: {.columns}
+::: {.column width="45%"}
+| Class | Meaning |
+|:--|:--|
+| motorcycle | the vehicle |
+| passenger | rider **behind** driver |
+| helmet | wears a helmet |
+| no_helmet | **no** helmet |
+:::
+
+::: {.column width="55%"}
+![](img/fig03_labelled_samples.png){width="92%" fig-align="center"}
+:::
+::::
+
+::: notes
+Boxes cover the whole body, not only the head (about 92% of helmet boxes). A passenger box counts as a rider but is never flagged for no helmet, because passenger helmet status is not always labelled.
+:::
+
+## Fixing Data Leakage
+
+<div class="hline"></div>
+
+- Frames of **one video** were in both **train and test**.
+- We **re-split by source video / photo**.
+
+:::: {.stats}
+::: {.stat .alert}
+[10/14]{.num}
+[videos leaked before]{.lbl}
+:::
+::: {.stat}
+[0]{.num}
+[leaks after]{.lbl}
+:::
+::::
+
+[New split: 643 / 80 / 80 original photos (train / val / test).]{.footnote}
+
+::: notes
+The original Roboflow split leaked frames of the same video into train, val and test, which inflates scores. 8 of the 14 videos were in all three splits. We grouped images by source video or original photo, with an image fingerprint for near-copies, and re-split by group. Now there is no overlap, so our test numbers are honest.
+:::
+
+## Class Imbalance
+
+<div class="hline"></div>
+
+![](img/fig01_class_distribution.png){width="100%"}
+
+- `no_helmet` = only **10.4%** of training boxes.
+- The **most important** class is the **rarest**.
+
+::: notes
+Helmet to no-helmet is 2.9 to 1. Also, at 640 px 26.7% of boxes are tiny (under 32 by 32), at 960 px only 14.6%. This is why no-helmet recall is our key metric, and why we tried a bigger 960 px input.
+:::
+
+# Method: Detect, Track, Decide
+
+## Pipeline
+
+<div class="hline"></div>
+
+:::: {.flow}
+::: {.step}
+**{{< fa eye >}} Detect**
+YOLO11n finds bikes and riders
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**{{< fa route >}} Track**
+ByteTrack gives each bike an ID
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**{{< fa scale-balanced >}} Decide**
+Rules link riders and flag
+:::
+::::
+
+- One decision **per motorcycle**, not per frame.
+
+::: notes
+YOLO11n: one-stage detector, 2.61 million parameters, fine-tuned from COCO-pretrained weights. ByteTrack keeps IDs through short occlusions, so we can collect evidence over time and decide once per motorcycle.
+:::
+
+## Linking Riders to Motorcycles
+
+<div class="hline"></div>
+
+:::: {.columns}
+::: {.column width="52%"}
+A rider belongs to a bike if:
+
+- its **centre** is on the bike area
+- it is **tall enough**
+- it **touches** the bike
+:::
+
+::: {.column width="48%"}
+![](img/own_pred_single.png){width="100%"}
+:::
+::::
+
+::: notes
+Details: the centre must be inside the bike box extended up by 0.6 times its height and sideways by 0.15 times its width. The rider must be at least 0.3 times the bike height, and must touch the bike box. If several bikes match, the horizontally closest wins. Duplicate helmet and no-helmet boxes on one person (IoU at least 0.7) are merged. Because boxes cover whole bodies, these checks reject riders of bikes further back and pedestrians.
+:::
+
+## When We Flag a Violation
+
+<div class="hline"></div>
+
+Flag **once** per motorcycle, seen **≥ 15 frames**, if:
+
+| Rule | Condition |
+|:--|:--|
+| **No helmet** | no_helmet in **≥ 5 frames** |
+| **Overloading** | **more than 2** riders |
+
+[Rider count = 75th percentile over all frames.]{.footnote}
+
+::: notes
+Per frame, riders = max(passengers + 1, helmet boxes). Over time we take the 75th percentile, because riders are often hidden behind each other in single frames. Waiting 15 frames and needing 5 no-helmet frames turns noisy detections into one stable decision.
+:::
+
+# Training & Results
+
+## Training Setup
+
+<div class="hline"></div>
+
+| Setting | Value |
+|:--|:--|
+| Model | YOLO11n, COCO-pretrained |
+| Input size | **640** vs **960** px |
+| Max epochs | 100 (early stop) |
+| GPU | RTX 4060 Laptop |
+| Time | 12 min / 23 min |
+
+::: notes
+Batch 16, patience 20. Best epochs: 41 for 640, 40 for 960. Training took 12.2 minutes at 640 and 23.1 minutes at 960.
+:::
+
+## Loss Curves (960 px)
+
+<div class="hline"></div>
+
+![](img/fig05_loss_curves_yolo11n_960.png){width="100%"}
+
+- Validation loss **flattens** by epoch ~40.
+- Early stopping picks the **best epoch**.
+
+::: notes
+Training loss keeps dropping while validation loss flattens, so early stopping at epoch 40 avoids overfitting.
+:::
+
+## Test Results
+
+<div class="hline"></div>
+
+| Test set | 640 px | 960 px |
+|:--|:-:|:-:|
+| mAP50 | 0.381 | [**0.417**]{.green} |
+| **No-helmet recall** | 0.386 | [**0.418**]{.green} |
+| Motorcycle mAP50 | – | **0.835** |
+| Speed | ~58 FPS | ~51 FPS |
+
+::: {.fragment}
+**960 px wins** and is still **real-time**.
+:::
+
+::: notes
+mAP50-95 is 0.220 vs 0.228. Our best model is YOLO11n at 960 px: it finds about 42% of no-helmet riders. Test set is small (80 images), so these numbers carry uncertainty.
+:::
+
+## Per-Class Comparison
+
+<div class="hline"></div>
+
+![](img/fig06_test_per_class.png){width="100%"}
+
+- 960 px is better on **every class**.
+- Motorcycles easy, **riders are hard**.
+
+::: notes
+Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
+:::
+
+## Where It Fails
+
+<div class="hline"></div>
+
+:::: {.columns}
+::: {.column width="45%"}
+- [**59%**]{.red} of no-helmet riders **missed**
+- Only **6%** called *helmet*
+- Hardest: **night**, small riders
+:::
+
+::: {.column width="55%"}
+![](img/fig07_confusion_yolo11n_960_test_conf025.png){width="100%"}
+:::
+::::
+
+::: notes
+49 of 83 no-helmet riders missed, only 5 of 83 confused with helmet: the model misses riders, it rarely mixes up classes. The drop from validation (0.52) to test (0.42) is mainly a day to night shift: the test video is mostly at night through a car window.
+:::
+
+# Live Demo
+
+## Our Model on Our Photos
+
+<div class="hline"></div>
+
+:::: {.stats}
+::: {.stat}
+[~51]{.num}
+[FPS on RTX 4060]{.lbl}
+:::
+::: {.stat .alert}
+[no_helmet]{.num}
+[caught day and night]{.lbl}
+:::
+::::
+
+![](img/own_pred_strip.png){width="100%"}
+
+[YOLO11n (960 px) on our held-out Phnom Penh test photos.]{.footnote}
+
+::: notes
+These are our own Phnom Penh test photos, never seen in training. The model finds motorcycles and no-helmet riders in day and night scenes.
+Now run the live demo on our recorded video:
+python scripts/track_violations.py --video <video.mp4> --weights runs/yolo11n_960/weights/best.pt --mode own
+Point out: stable IDs, riders linked to bikes, red flag with reason, FPS in the terminal.
+:::
+
+# Limits & Next Steps
+
+## Limits & Next Steps
+
+<div class="hline"></div>
+
+| Limitation | Next step |
+|:--|:--|
+| Small test set | Record more video |
+| Weak at night | Add night data |
+| Few no-helmet boxes | More no-helmet data |
+| Body-sized boxes | Head labels, YOLO11s |
+
+::: notes
+Other limits: no passenger helmet labels, ID switches in crowded scenes. Next: tune the tracker and evaluate on a real Phnom Penh video with hand-counted violations.
+:::
+
+# Thank You {.unnumbered}
+
+<span class="vspace" style="--space: 10px"></span>
+
+[{{< fa circle-question >}} Questions?]{.blue style="font-size: 1.4em"}
