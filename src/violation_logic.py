@@ -60,6 +60,40 @@ def boxes_touch(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def box_iou(a, b):
+    """Intersection over union of two boxes (0 = no overlap, 1 = identical)."""
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+# ---------------------------------------------------------------------------
+# Step 0: remove duplicate boxes of one person
+# ---------------------------------------------------------------------------
+def merge_duplicate_riders(riders, iou_threshold=0.7):
+    """Keep ONE helmet-status box per person.
+
+    YOLO's non-maximum suppression works per class, so when the model is
+    unsure it can put BOTH a with_helmet and a without_helmet box on the
+    same rider. count_riders() would then count that person twice.
+    Here, if two helmet-status boxes overlap with IoU >= iou_threshold,
+    only the one with the higher confidence is kept.
+
+    Passenger boxes are never merged: by our labelling convention a
+    passenger may have a passenger box AND a helmet box (count_riders
+    already counts such a person once).
+    """
+    others = [r for r in riders if r.status not in HELMET_STATUS_BOXES]
+    kept = []
+    # highest confidence first, so the surviving box is always the most confident one
+    for r in sorted((r for r in riders if r.status in HELMET_STATUS_BOXES), key=lambda r: -r.conf):
+        if all(box_iou(r.box, k.box) < iou_threshold for k in kept):
+            kept.append(r)
+    return kept + others
+
+
 # ---------------------------------------------------------------------------
 # Step 1: assign riders to motorcycles
 # ---------------------------------------------------------------------------

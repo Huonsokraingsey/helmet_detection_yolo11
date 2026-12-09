@@ -5,6 +5,8 @@ outputs/
 runs/
 runs_archive/
 *.pt
+# Trained weights kept in models/ are committed for the demo (< 50 MB each)
+!models/*.pt
 *.mp4
 *.mov
 *.MOV

@@ -6,7 +6,7 @@ than the motorcycle under them.
 """
 from src.violation_logic import (
     HELMET, NO_HELMET, PASSENGER, PERSON, Rider, ViolationMonitor,
-    assign_riders, count_riders, robust_rider_count,
+    assign_riders, count_riders, merge_duplicate_riders, robust_rider_count,
 )
 
 # A motorcycle occupying x 100-200, y 300-400 (100 px wide, 100 px tall)
@@ -24,6 +24,25 @@ def assign(riders, **kw):
     args = dict(head_reach=0.6, side_margin=0.15, min_height_ratio=0.0, must_touch=False)
     args.update(kw)
     return assign_riders({1: MOTO}, riders, **args)
+
+
+# ----------------------------- duplicate boxes ----------------------------
+def test_helmet_and_no_helmet_on_same_person_keeps_the_more_confident():
+    unsure_yes = Rider(BODY, HELMET, 0.35, "with_helmet")
+    unsure_no = Rider((121, 222, 181, 391), NO_HELMET, 0.60, "without_helmet")   # almost the same box
+    assert merge_duplicate_riders([unsure_yes, unsure_no]) == [unsure_no]
+    assert count_riders(merge_duplicate_riders([unsure_yes, unsure_no])) == 1   # one person, not two
+
+
+def test_two_different_riders_are_both_kept():
+    driver = rider((120, 220, 160, 390), HELMET)
+    second = rider((150, 220, 190, 390), NO_HELMET)     # side by side, IoU ~0.14
+    assert len(merge_duplicate_riders([driver, second])) == 2
+
+
+def test_passenger_box_is_never_merged_with_a_helmet_box():
+    both = [rider(BODY, PASSENGER), rider(BODY, NO_HELMET)]   # labelling convention: same person, 2 boxes
+    assert len(merge_duplicate_riders(both)) == 2
 
 
 # ----------------------------- assignment ---------------------------------

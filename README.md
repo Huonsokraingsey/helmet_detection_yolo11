@@ -23,7 +23,7 @@ python -m venv .venv
 # NVIDIA GPU only: install the CUDA build of PyTorch FIRST (skip on CPU-only machines)
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 pip install -r requirements.txt
-python -m pytest -q               # 23 tests of the decision logic should pass
+python -m pytest -q               # 26 tests of the decision logic should pass
 ```
 
 Check the GPU is used: `python -c "import torch; print(torch.cuda.is_available())"` should
@@ -175,7 +175,9 @@ Compare the presets with `evaluate.py --compare`.
 
 Prints mAP50, mAP50-95 and per-class precision/recall; **no_helmet recall** (the share of
 helmetless riders the model finds) is highlighted. Saves the confusion matrix, PR curves,
-`metrics.json` and sample predictions to `outputs/eval/<run>_<split>/`.
+`metrics.json` and sample predictions to `outputs/eval/<run>_<split>/`. The confusion matrix
+is also saved at the demo threshold (`confusion_matrix*_conf25.png`, `evaluate.cm_conf`),
+because at the mAP threshold (conf 0.001) its false-alarm column is meaningless.
 
 ### `scripts/track_violations.py`
 | argument | meaning |
@@ -186,6 +188,7 @@ helmetless riders the model finds) is highlighted. Saves the confusion matrix, P
 | `--coco-model` | COCO model for the coco modes (`yolo11n.pt`) |
 | `--tracker` | `bytetrack.yaml` (Ultralytics built-in) |
 | `--imgsz --conf --iou --device` | detector settings |
+| `--duplicate-iou` | IoU above which a helmet and a no_helmet box are one person (0.7) |
 | `--head-reach` | how far above the bike a rider may be (× bike height) |
 | `--side-margin` | sideways tolerance (× bike width) |
 | `--min-height-ratio` | rider box must be ≥ this × bike height |
@@ -213,6 +216,10 @@ Labelling convention: the **driver** has a `with_helmet` / `without_helmet` box;
 **behind** the driver have a `passenger` box (some also have a helmet box). Boxes cover
 the whole body.
 
+0. **Duplicates:** if a `with_helmet` and a `without_helmet` box overlap with IoU ≥
+   `duplicate_iou` (0.7), they are the same person and only the more confident box is kept
+   (YOLO's NMS works per class, so an unsure model can output both). Passenger boxes are
+   never merged.
 1. **Assignment:** a person box belongs to a motorcycle if its centre lies in the bike box
    extended upward by `head_reach` × height (HEAD_REACH) and sideways by `side_margin` ×
    width, it is at least `min_height_ratio` × the bike height (rejects riders of bikes

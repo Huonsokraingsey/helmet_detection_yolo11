@@ -3,7 +3,8 @@
 Reports mAP50, mAP50-95 and per-class precision/recall (no_helmet recall
 is highlighted: it is the share of riders WITHOUT a helmet that the model
 actually finds - missing them means missing violations). Saves the
-confusion matrix, PR curves and sample prediction images.
+confusion matrix (also at the demo confidence, *_conf25.png), PR curves
+and sample prediction images.
 
 Usage:
   python scripts/evaluate.py                               # best.pt of the config run, test split
@@ -13,6 +14,7 @@ Usage:
 import argparse
 import csv
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -75,6 +77,24 @@ def evaluate_one(cfg, weights, e, data, device, out_root):
         summary["no_helmet_precision"], summary["no_helmet_recall"] = nh[0]["precision"], nh[0]["recall"]
     print(f"{'ALL':<14}{summary['precision']:>10.3f}{summary['recall']:>9.3f}"
           f"{summary['mAP50']:>8.3f}{summary['mAP50-95']:>10.3f}")
+
+    # ---- confusion matrix at the confidence used in the demo ----
+    # The val() above needs conf=0.001 to compute mAP, but then its confusion matrix
+    # counts thousands of near-zero-confidence boxes as false alarms. So we compute the
+    # matrix again at cm_conf (0.25 = the tracking threshold) and save it next to the others.
+    cm_conf = e.get("cm_conf", 0.25)
+    tag = f"conf{round(cm_conf * 100):02d}"               # e.g. 'conf25'
+    cm = model.val(data=str(data), split=e["split"], imgsz=imgsz, conf=cm_conf, iou=e["iou"], device=device,
+                   plots=True, project=str(save_dir), name=tag, exist_ok=True, verbose=False)
+    for f in ["confusion_matrix.png", "confusion_matrix_normalized.png"]:
+        shutil.move(str(Path(cm.save_dir) / f), str(save_dir / f.replace(".png", f"_{tag}.png")))
+    shutil.rmtree(cm.save_dir, ignore_errors=True)        # the other plots of that run are not needed
+    summary["confusion_matrix"] = {
+        "conf": cm_conf, "rows": "predicted", "columns": "true",
+        "classes": [display_name(cfg, names[i]) for i in sorted(names)] + ["background"],
+        "matrix": cm.confusion_matrix.matrix.astype(int).tolist(),
+    }
+    print(f"Confusion matrix at conf {cm_conf}: confusion_matrix_{tag}.png")
     (save_dir / "metrics.json").write_text(json.dumps(summary, indent=2))
 
     # ---- sample predictions ----

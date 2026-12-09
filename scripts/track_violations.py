@@ -35,7 +35,7 @@ from src.config import (default_weights, display_name, load_config, override, pi
                         resolve_path, train_imgsz)
 from src.draw import GREEN, RED, WHITE, YELLOW, draw_banner, draw_box  # noqa: E402
 from src.violation_logic import (HELMET, NO_HELMET, PASSENGER, PERSON, Rider,  # noqa: E402
-                                 ViolationMonitor, assign_riders)
+                                 ViolationMonitor, assign_riders, merge_duplicate_riders)
 
 STATUS_COLOR = {HELMET: GREEN, NO_HELMET: RED, PASSENGER: YELLOW, PERSON: YELLOW}
 
@@ -147,6 +147,8 @@ def main():
     ap.add_argument("--conf", type=float, default=None)
     ap.add_argument("--iou", type=float, default=None)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--duplicate-iou", dest="duplicate_iou", type=float, default=None,
+                    help="IoU above which a helmet and a no_helmet box are the same person")
     ap.add_argument("--head-reach", dest="head_reach", type=float, default=None,
                     help="how far above the bike riders may be (x bike height)")
     ap.add_argument("--side-margin", dest="side_margin", type=float, default=None)
@@ -166,7 +168,7 @@ def main():
 
     cfg = load_config(args.config)
     t = override(cfg["track"], args, ["video", "mode", "weights", "coco_model", "tracker", "imgsz", "conf", "iou",
-                                      "device", "head_reach", "side_margin", "min_height_ratio", "must_touch",
+                                      "device", "duplicate_iou", "head_reach", "side_margin", "min_height_ratio", "must_touch",
                                       "nohelmet_hits", "max_riders", "min_frames",
                                       "rider_percentile", "max_frames", "output_dir"])
     if not t["video"]:
@@ -203,6 +205,8 @@ def main():
         t0 = time.perf_counter()
         motos, riders = detector(frame)
         t_detect += time.perf_counter() - t0
+        # one helmet-status box per person (the model may give helmet AND no_helmet to one rider)
+        riders = merge_duplicate_riders(riders, t["duplicate_iou"])
 
         assigned = assign_riders(motos, riders, t["head_reach"], t["side_margin"],
                                  t["min_height_ratio"], t["must_touch"])

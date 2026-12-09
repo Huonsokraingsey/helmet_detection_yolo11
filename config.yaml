@@ -71,6 +71,8 @@ evaluate:
   imgsz: null                 # null = same imgsz the run was trained with
   conf: 0.001                 # low conf is standard for computing mAP
   iou: 0.7
+  cm_conf: 0.25               # confusion matrix ALSO saved at this conf (the tracking threshold),
+                              # because at conf 0.001 its false-alarm column is meaningless
   num_samples: 8              # sample prediction images to save
   sample_conf: 0.25           # conf threshold for those sample images
   output_dir: outputs/eval
@@ -91,6 +93,8 @@ track:
   conf: 0.25
   iou: 0.5
   device: null
+  # --- duplicate boxes: helmet + no_helmet on the SAME person -> keep the more confident one ---
+  duplicate_iou: 0.7          # boxes overlapping at least this much (IoU) are one person
   # --- assigning riders to motorcycles ---
   head_reach: 0.6             # HEAD_REACH: extend the motorcycle box UPWARD by 0.6 x its height
   side_margin: 0.15           # and sideways by 0.15 x its width (each side)
