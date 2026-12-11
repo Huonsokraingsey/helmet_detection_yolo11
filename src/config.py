@@ -73,7 +73,20 @@ def train_imgsz(weights):
     args_file = Path(weights).parent.parent / "args.yaml"
     if args_file.exists():
         return yaml.safe_load(args_file.read_text()).get("imgsz")
-    return None
+    # weights copied out of their run folder (e.g. models/best.pt): Ultralytics
+    # also stores the training arguments inside the checkpoint itself
+    return checkpoint_train_args(weights).get("imgsz")
+
+
+def checkpoint_train_args(weights):
+    """Training arguments saved inside an Ultralytics .pt file ({} if unreadable)."""
+    try:
+        import torch
+
+        ckpt = torch.load(str(weights), map_location="cpu", weights_only=False)
+        return dict(ckpt.get("train_args") or {})
+    except Exception:
+        return {}
 
 
 def pick_device(device):

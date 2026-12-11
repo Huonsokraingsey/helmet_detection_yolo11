@@ -14,7 +14,7 @@ mAP50-95 = mAP averaged over IoU 0.50 to 0.95 (the main COCO metric).
 
 ## 1. Project summary
 
-**Problem and objectives.** See `CLAUDE.md` (you wrote this part already). The three objectives are:
+**Problem and objectives.** The three objectives are:
 vehicle localization, helmet classification and capacity monitoring (rider count).
 
 ### Key results for the abstract
@@ -68,7 +68,7 @@ vehicle localization, helmet classification and capacity monitoring (rider count
   - **TODO:** frame sampling rate used when extracting frames in Roboflow.
 
 ### 2.2 Classes
-*(`data.yaml` of the dataset, `config.yaml → classes`, `CLAUDE.md`)*
+*(`data.yaml` of the dataset, `config.yaml → classes`)*
 
 | ID | Name in labels | Shown as | Meaning |
 |---|---|---|---|
@@ -568,11 +568,11 @@ Good practices already in place:
 - the README has setup, workflow and argument tables.
 
 ### 6.2 Review findings
-**Applied (6 Dec, with your OK):**
+**Applied (6 Dec):**
 - ✅ **Duplicate rider boxes.**
   - Added `merge_duplicate_riders()` to `src/violation_logic.py`.
   - It is used in `scripts/track_violations.py`, with the new setting `track.duplicate_iou: 0.7` and `--duplicate-iou`.
-  - Added 3 new tests (26 in total, all pass). README and CLAUDE.md are updated.
+  - Added 3 new tests (26 in total, all pass). README is updated.
   - The `track_violations.py` docstring ("remove duplicate boxes of one person") is now true.
 - ✅ **Confusion matrix at conf 0.25.**
   - `scripts/evaluate.py` saves `confusion_matrix*_conf25.png` and the counts in `metrics.json`, using the new setting `evaluate.cm_conf: 0.25`.
@@ -605,8 +605,8 @@ Good practices already in place:
 
 ## 7. Literature review and bibliography pointers
 Topics the project actually uses. **All of these are TODO: verify source.** Find the original paper or official
-documentation and check the details. The "candidate" works below are what I believe the
-standard references are, written from memory, so they are unverified. Do not cite them without checking.
+documentation and check the details. The "candidate" works below are likely
+standard references but are not yet verified. Do not cite them without checking.
 
 | Topic | Where it is used | Candidate reference (unverified) |
 |---|---|---|

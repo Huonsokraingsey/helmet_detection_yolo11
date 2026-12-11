@@ -1,6 +1,6 @@
 # Presentation Notes (AIN 320 Final Presentation)
 
-Source basis: `CLAUDE.md`, `REPORT_NOTES.md`, `report_figures/CAPTIONS.md`, `config.yaml`, `README.md`, `src/violation_logic.py`, and `outputs/eval/*` metrics. No numbers invented. Items needing your input are marked `TODO`.
+Source basis: `REPORT_NOTES.md`, `report_figures/CAPTIONS.md`, `config.yaml`, `README.md`, `src/violation_logic.py`, and `outputs/eval/*` metrics. Items needing your input are marked `TODO`.
 
 ## 1. Introduction (10%)
 

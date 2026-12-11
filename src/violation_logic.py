@@ -6,7 +6,7 @@ hand-made ("synthetic") boxes - see tests/test_violation_logic.py.
 All boxes are (x1, y1, x2, y2) in pixels, with y growing DOWNWARD
 (standard image coordinates), so "above the motorcycle" means smaller y.
 
-Labels in our dataset (see CLAUDE.md):
+Labels in our dataset (see README.md, section 3):
   * the DRIVER is labelled with_helmet / without_helmet
   * people sitting BEHIND the driver are labelled passenger (helmet not labelled);
     some passengers ALSO have a with_helmet / without_helmet box
@@ -62,34 +62,31 @@ def boxes_touch(a, b):
 
 def box_iou(a, b):
     """Intersection over union of two boxes (0 = no overlap, 1 = identical)."""
-    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
-    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-    inter = ix * iy
+    iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = iw * ih
     union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
     return inter / union if union > 0 else 0.0
 
 
 # ---------------------------------------------------------------------------
-# Step 0: remove duplicate boxes of one person
+# Step 0: remove duplicate boxes of the same person
 # ---------------------------------------------------------------------------
-def merge_duplicate_riders(riders, iou_threshold=0.7):
-    """Keep ONE helmet-status box per person.
+def merge_duplicate_riders(riders, duplicate_iou=0.7):
+    """One person sometimes gets BOTH a with_helmet and a without_helmet box
+    (the model is unsure). Two such boxes that overlap with IoU >= duplicate_iou
+    are treated as one person: only the more confident box is kept.
 
-    YOLO's non-maximum suppression works per class, so when the model is
-    unsure it can put BOTH a with_helmet and a without_helmet box on the
-    same rider. count_riders() would then count that person twice.
-    Here, if two helmet-status boxes overlap with IoU >= iou_threshold,
-    only the one with the higher confidence is kept.
-
-    Passenger boxes are never merged: by our labelling convention a
-    passenger may have a passenger box AND a helmet box (count_riders
-    already counts such a person once).
+    Only helmet / no_helmet boxes are merged. Passenger boxes are never merged,
+    because a passenger may legitimately have its own helmet box too
+    (count_riders already avoids counting that person twice).
     """
-    others = [r for r in riders if r.status not in HELMET_STATUS_BOXES]
+    helmet_like = [r for r in riders if r.status in (HELMET, NO_HELMET)]
+    others = [r for r in riders if r.status not in (HELMET, NO_HELMET)]
     kept = []
-    # highest confidence first, so the surviving box is always the most confident one
-    for r in sorted((r for r in riders if r.status in HELMET_STATUS_BOXES), key=lambda r: -r.conf):
-        if all(box_iou(r.box, k.box) < iou_threshold for k in kept):
+    # most confident first: a box is dropped if it duplicates a box already kept
+    for r in sorted(helmet_like, key=lambda r: r.conf, reverse=True):
+        if all(box_iou(r.box, k.box) < duplicate_iou for k in kept):
             kept.append(r)
     return kept + others
 
@@ -145,7 +142,7 @@ def assign_riders(motorcycles, riders, head_reach, side_margin, min_height_ratio
 # Step 2: count riders on ONE motorcycle in ONE frame
 # ---------------------------------------------------------------------------
 def count_riders(riders):
-    """Riders on one bike in one frame (rule from CLAUDE.md).
+    """Riders on one bike in one frame (rule from README.md, section 7).
 
     Two estimates, and we take the LARGER one, because each can miss
     someone hidden behind another person:
@@ -161,6 +158,21 @@ def count_riders(riders):
     passengers = sum(r.status == PASSENGER for r in riders)
     helmet_boxes = sum(r.status in HELMET_STATUS_BOXES for r in riders)
     return max(passengers + 1, helmet_boxes)
+
+
+def frame_violation(riders, max_riders=2):
+    """Violation check for ONE frame / still image (no tracking, no memory).
+
+    Used by the demo app for single images, where the temporal rules
+    (min_frames, nohelmet_hits) cannot apply. Returns a reason string such as
+    "no_helmet", "too_many_riders", "no_helmet+too_many_riders", or "" if fine.
+    """
+    reasons = []
+    if any(r.status == NO_HELMET for r in riders):
+        reasons.append("no_helmet")
+    if count_riders(riders) > max_riders:
+        reasons.append("too_many_riders")
+    return "+".join(reasons)
 
 
 # ---------------------------------------------------------------------------

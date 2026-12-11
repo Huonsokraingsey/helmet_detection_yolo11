@@ -39,7 +39,7 @@ format:
 6. Limits & Next Steps
 
 ::: notes
-Quick roadmap: why the problem matters, our own Phnom Penh dataset, how the system works, how good it is, the demo, and what we would improve.
+Here is our plan: why the problem matters, the dataset we collected ourselves, how the system works in three steps (detect, track, decide), how good it is, a live demo, and what we would improve.
 :::
 
 # Problem & Goals
@@ -50,9 +50,13 @@ Quick roadmap: why the problem matters, our own Phnom Penh dataset, how the syst
 
 :::: {.columns}
 ::: {.column width="58%"}
-- Motorcycles are **most vehicles** on Cambodian roads.
-- Helmet checks rely on **manual police checkpoints**.
-- That is **hard to scale**.
+- Motorcycles are **most vehicles** on our roads.
+- **No helmet** and **3+ riders** are common.
+- Checks need **police at checkpoints**: hard to scale.
+
+::: {.fragment}
+**Idea:** let a computer check traffic video.
+:::
 :::
 
 ::: {.column width="42%"}
@@ -61,25 +65,25 @@ Quick roadmap: why the problem matters, our own Phnom Penh dataset, how the syst
 ::::
 
 ::: notes
-In Cambodia many people ride motorcycles, but checking helmets by hand does not scale. Riders without helmets and bikes carrying 3 or more people are common. Our idea: check this automatically from traffic video.
+Look at any street in Phnom Penh: most vehicles are motorcycles. Helmets save lives and are required by law, but checking depends on an officer standing at the roadside. That does not scale: you cannot put an officer at every intersection all day. Traffic cameras already exist, so we asked whether a computer could do the looking for us.
 :::
 
 ## Our Goals
 
 <div class="hline"></div>
 
-| # | Objective | Task |
+| # | Goal | In plain words |
 |:-:|:--|:--|
-| 1 | **Find bikes** | Detect and track every motorcycle |
-| 2 | **Check helmets** | Helmet or no helmet, per rider |
-| 3 | **Count riders** | Catch overloaded bikes |
+| 1 | **Find bikes** | Detect and follow every motorcycle |
+| 2 | **Check helmets** | Each rider: helmet or not? |
+| 3 | **Count riders** | More than 2 = overloaded |
 
 ::: {.fragment}
-**Output:** annotated video + CSV of violations.
+**Output:** video with violations in [red]{.red} + a CSV list (bike ID, reason, time).
 :::
 
 ::: notes
-Three objectives: vehicle localization, helmet classification, capacity monitoring. The deliverable is a demo on recorded traffic video, no edge deployment.
+Three goals: find the bikes, check the helmets, count the riders. The output is an annotated video and a CSV file, so a human officer can quickly review each violation. Our deliverable is a demo on recorded traffic video, not a deployed camera.
 :::
 
 # Our Dataset
@@ -88,8 +92,8 @@ Three objectives: vehicle localization, helmet classification, capacity monitori
 
 <div class="hline"></div>
 
-- Collected **ourselves on Phnom Penh streets**.
-- Labelled and augmented in **Roboflow**.
+- Our **own photos and videos** of Phnom Penh streets (public datasets look different).
+- Boxes drawn in **Roboflow**, plus **augmented** copies (flip, rotate, light, blur).
 
 :::: {.stats}
 ::: {.stat}
@@ -98,16 +102,16 @@ Three objectives: vehicle localization, helmet classification, capacity monitori
 :::
 ::: {.stat}
 [1,837]{.num}
-[images]{.lbl}
+[images after augmentation]{.lbl}
 :::
 ::: {.stat}
 [15,725]{.num}
-[boxes]{.lbl}
+[labelled boxes]{.lbl}
 :::
 ::::
 
 ::: notes
-iPhone photos and videos, not a public benchmark. Roboflow augmentation: flip, plus/minus 10 degree rotation, brightness, blur, noise; 960 by 960 images. Four classes.
+A model is only as good as its data. Public datasets mostly come from India or Vietnam, so we collected our own with our phones. Augmentation teaches the model that a rider is still a rider in bad light or at a slight angle. Images are 960 by 960 pixels.
 :::
 
 ## Four Detection Classes
@@ -119,9 +123,13 @@ iPhone photos and videos, not a public benchmark. Roboflow augmentation: flip, p
 | Class | Meaning |
 |:--|:--|
 | motorcycle | the vehicle |
-| passenger | rider **behind** driver |
-| helmet | wears a helmet |
-| no_helmet | **no** helmet |
+| passenger | sits **behind** driver |
+| helmet | **with** helmet |
+| no_helmet | **without** helmet |
+
+::: {.fragment}
+[Boxes cover the **whole body**, not just the head.]{.blue}
+:::
 :::
 
 ::: {.column width="55%"}
@@ -130,44 +138,75 @@ iPhone photos and videos, not a public benchmark. Roboflow augmentation: flip, p
 ::::
 
 ::: notes
-Boxes cover the whole body, not only the head (about 92% of helmet boxes). A passenger box counts as a rider but is never flagged for no helmet, because passenger helmet status is not always labelled.
+The model learns four classes. Important detail: about 92% of helmet boxes cover the whole body, not only the head. That matters later when we link riders to bikes. A passenger box counts as a rider but is never flagged for no helmet, because passenger helmet status is not always labelled.
 :::
 
-## Fixing Data Leakage
+## Data Leakage: The Problem
 
 <div class="hline"></div>
 
-- Frames of **one video** were in both **train and test**.
-- We **re-split by source video / photo**.
+- Frames of **one video** look **almost the same**.
+- Roboflow shuffled single pictures into a **study pile** (train) and an **exam pile** (test).
+- The model was tested on scenes it **already studied**: high score, but a **lie**.
 
 :::: {.stats}
 ::: {.stat .alert}
 [10/14]{.num}
-[videos leaked before]{.lbl}
-:::
-::: {.stat}
-[0]{.num}
-[leaks after]{.lbl}
+[videos in both piles]{.lbl}
 :::
 ::::
 
-[New split: 643 / 80 / 80 original photos (train / val / test).]{.footnote}
+::: notes
+Two frames taken one second apart look almost the same. Roboflow split single pictures at random, so one frame went into the study pile and the next one into the exam pile. The model studied a picture, then got almost the same picture in its exam: like seeing the exam answers in advance. 10 of our 14 videos were in both piles, 8 of them in all three splits (train, validation, test); 85 of the 160 validation and test images showed scenes the model had trained on.
+:::
+
+## Data Leakage: Our Fix
+
+<div class="hline"></div>
+
+Treat each video as a **family of pictures**:
+
+:::: {.flow}
+::: {.step}
+**1. Find family**
+File name tells the source video
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**2. Find twins**
+Image "fingerprint" catches look-alikes
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**3. Move families**
+Whole family to train *or* test
+:::
+::::
+
+**Result:** videos in both piles [10/14]{.red} → [**0**]{.green}. Lower score, but **honest**.
+
+[New split: 643 / 80 / 80 photos (train / val / test).]{.footnote}
 
 ::: notes
-The original Roboflow split leaked frames of the same video into train, val and test, which inflates scores. 8 of the 14 videos were in all three splits. We grouped images by source video or original photo, with an image fingerprint for near-copies, and re-split by group. Now there is no overlap, so our test numbers are honest.
+In one line: we stopped splitting single pictures and started splitting whole videos.
+Details if asked: the group of each image is its source video (from the _mp4-NNNN part of the name) or its original photo (Roboflow's .rf.hash suffix removed). Look-alike images get a 64-bit difference hash (dHash); two images within 5 bits, also checked against the mirrored image because of Roboflow flips, are merged into one family (390 sources became 389 groups). Whole groups are assigned 80/10/10, biggest first, seed 0. Val and test keep one image per original photo. The original export is untouched; the new copy is the _grouped folder. Cost: val and test are each mostly one video, so scores are noisy (about plus or minus 0.03).
 :::
 
 ## Class Imbalance
 
 <div class="hline"></div>
 
-![](img/fig01_class_distribution.png){width="100%"}
+![](img/fig01_class_distribution.png){width="90%" fig-align="center"}
 
-- `no_helmet` = only **10.4%** of training boxes.
-- The **most important** class is the **rarest**.
+- `no_helmet` = only **10.4%** of boxes: the **most important** class is the **rarest**.
+- So our key metric is **no-helmet recall**: *of all riders really without a helmet, how many did we find?*
 
 ::: notes
-Helmet to no-helmet is 2.9 to 1. Also, at 640 px 26.7% of boxes are tiny (under 32 by 32), at 960 px only 14.6%. This is why no-helmet recall is our key metric, and why we tried a bigger 960 px input.
+Helmet to no-helmet is about 2.9 to 1. A missed violation is worse than a false alarm: a human can reject a false alarm in a second, but a missed violation is simply lost. Also, many boxes are tiny: at 640 px 26.7% are under 32 by 32 pixels, at 960 px only 14.6%. That is why we also tried a bigger 960 px input.
 :::
 
 # Method: Detect, Track, Decide
@@ -179,28 +218,31 @@ Helmet to no-helmet is 2.9 to 1. Also, at 640 px 26.7% of boxes are tiny (under 
 :::: {.flow}
 ::: {.step}
 **{{< fa eye >}} Detect**
-YOLO11n finds bikes and riders
+YOLO11n draws boxes around bikes and riders in each frame
+<br>*What is where?*
 :::
 
 [→]{.arrow}
 
 ::: {.step}
 **{{< fa route >}} Track**
-ByteTrack gives each bike an ID
+ByteTrack gives each bike an ID that follows it
+<br>*Same bike as before?*
 :::
 
 [→]{.arrow}
 
 ::: {.step}
 **{{< fa scale-balanced >}} Decide**
-Rules link riders and flag
+Simple rules link riders to bikes and flag
+<br>*Is it a violation?*
 :::
 ::::
 
-- One decision **per motorcycle**, not per frame.
+- We decide **once per motorcycle**, using evidence from **many frames**, not one picture.
 
 ::: notes
-YOLO11n: one-stage detector, 2.61 million parameters, fine-tuned from COCO-pretrained weights. ByteTrack keeps IDs through short occlusions, so we can collect evidence over time and decide once per motorcycle.
+Detect: YOLO, "You Only Look Once", finds all objects in one pass. We use the nano version (2.6 million parameters) for speed, starting from weights pretrained on the public COCO dataset and fine-tuned on our data, like hiring someone who can already see and teaching only our task. Track: the detector has no memory between frames; ByteTrack puts a name tag (ID) on each bike and keeps it even through short occlusions. Decide: one blurry frame can be wrong, so we collect evidence over time and decide once per bike.
 :::
 
 ## Linking Riders to Motorcycles
@@ -209,11 +251,13 @@ YOLO11n: one-stage detector, 2.61 million parameters, fine-tuned from COCO-pretr
 
 :::: {.columns}
 ::: {.column width="52%"}
-A rider belongs to a bike if:
+Who sits on which bike? A person belongs to a bike if:
 
-- its **centre** is on the bike area
-- it is **tall enough**
-- it **touches** the bike
+1. **centre** on the bike area
+2. **tall enough** (not far behind)
+3. **touches** the bike (not a pedestrian)
+
+[Two bikes match → the **closest** wins.]{.footnote}
 :::
 
 ::: {.column width="48%"}
@@ -222,24 +266,52 @@ A rider belongs to a bike if:
 ::::
 
 ::: notes
-Details: the centre must be inside the bike box extended up by 0.6 times its height and sideways by 0.15 times its width. The rider must be at least 0.3 times the bike height, and must touch the bike box. If several bikes match, the horizontally closest wins. Duplicate helmet and no-helmet boxes on one person (IoU at least 0.7) are merged. Because boxes cover whole bodies, these checks reject riders of bikes further back and pedestrians.
+At a red light, bikes are packed together, so this is harder than it sounds. Exact values: bike box extended up by 0.6 times its height and sideways by 0.15 times its width; person at least 0.3 times the bike height; must touch the bike box. If the model puts both a helmet and a no-helmet box on the same person (overlap IoU at least 0.7), we keep only the more confident one, so one person is not counted twice.
 :::
 
 ## When We Flag a Violation
 
 <div class="hline"></div>
 
-Flag **once** per motorcycle, seen **≥ 15 frames**, if:
+Watch each bike **≥ 15 frames**, then flag it **once** if:
 
-| Rule | Condition |
-|:--|:--|
-| **No helmet** | no_helmet in **≥ 5 frames** |
-| **Overloading** | **more than 2** riders |
+| Rule | Condition | Why |
+|:--|:--|:--|
+| **No helmet** | **≥ 5** no_helmet frames | 1 frame may be wrong |
+| **Overloading** | **more than 2** riders | limit: driver + 1 |
 
-[Rider count = 75th percentile over all frames.]{.footnote}
+**Counting riders:** many frames, trust the clear views
+
+:::: {.flow}
+::: {.step}
+**Frame 1**
+3 riders
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**Frame 2**
+2 (1 hidden)
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**Frame 3**
+3 riders
+:::
+
+[→]{.arrow}
+
+::: {.step}
+**Result: 3**
+Overloaded
+:::
+::::
 
 ::: notes
-Per frame, riders = max(passengers + 1, helmet boxes). Over time we take the 75th percentile, because riders are often hidden behind each other in single frames. Waiting 15 frames and needing 5 no-helmet frames turns noisy detections into one stable decision.
+Example: the same bike seen over several frames. In frame 2 the passenger hides behind the driver, so we only see 2. If we trusted one frame, we could miss the violation. So we look at all frames and take a high value, the 75th percentile: roughly "the count from the clear views". It's not the maximum, so one wrong frame can't trigger a flag. Details if asked: per frame, riders = max(passengers + 1, number of helmet/no-helmet boxes). Flagging once per ID means one alert per bike, not fifty.
 :::
 
 # Training & Results
@@ -254,10 +326,11 @@ Per frame, riders = max(passengers + 1, helmet boxes). Over time we take the 75t
 | Input size | **640** vs **960** px |
 | Max epochs | 100 (early stop) |
 | GPU | RTX 4060 Laptop |
-| Time | 12 min / 23 min |
+
+[Bigger input = like **zooming in**: small, far-away riders get more pixels, but it runs a bit slower.]{.footnote}
 
 ::: notes
-Batch 16, patience 20. Best epochs: 41 for 640, 40 for 960. Training took 12.2 minutes at 640 and 23.1 minutes at 960.
+Batch 16, patience 20. Best epochs: 41 for 640, 40 for 960.
 :::
 
 ## Loss Curves (960 px)
@@ -266,30 +339,46 @@ Batch 16, patience 20. Best epochs: 41 for 640, 40 for 960. Training took 12.2 m
 
 ![](img/fig05_loss_curves_yolo11n_960.png){width="100%"}
 
-- Validation loss **flattens** by epoch ~40.
-- Early stopping picks the **best epoch**.
+- **Loss** = the model's error. Training error keeps falling.
+- Validation error **flattens** at epoch ~40: more training would just **memorise** (overfitting).
+- **Early stopping** keeps the best epoch.
 
 ::: notes
-Training loss keeps dropping while validation loss flattens, so early stopping at epoch 40 avoids overfitting.
+Validation loss is measured on images the model does not train on, so it shows whether the model generalises. When it stops improving, we stop.
+:::
+
+## How We Measure
+
+<div class="hline"></div>
+
+| Metric | In plain words |
+|:--|:--|
+| **Recall** | Of all real no-helmet riders, **how many did we find?** |
+| **Precision** | Of everything we flagged, **how much was right?** |
+| **mAP50** | Overall score (0–1): right class **and** box in the right place |
+| **FPS** | Frames per second: **≥ 30** means real-time video |
+
+::: notes
+mAP50 averages precision over all recall levels, per class; a box counts as correct if it overlaps the true box by at least 50%. For us recall on no_helmet matters most, because missing a violation is worse than a false alarm.
 :::
 
 ## Test Results
 
 <div class="hline"></div>
 
-| Test set | 640 px | 960 px |
+| Test set (80 unseen images) | 640 px | 960 px |
 |:--|:-:|:-:|
-| mAP50 | 0.381 | [**0.417**]{.green} |
+| mAP50 (all classes) | 0.381 | [**0.417**]{.green} |
 | **No-helmet recall** | 0.386 | [**0.418**]{.green} |
 | Motorcycle mAP50 | – | **0.835** |
 | Speed | ~58 FPS | ~51 FPS |
 
 ::: {.fragment}
-**960 px wins** and is still **real-time**.
+**960 px wins** and is still **real-time**. It finds about **4 in 10** no-helmet riders **per single image**; video gives many more chances.
 :::
 
 ::: notes
-mAP50-95 is 0.220 vs 0.228. Our best model is YOLO11n at 960 px: it finds about 42% of no-helmet riders. Test set is small (80 images), so these numbers carry uncertainty.
+mAP50-95 is 0.220 vs 0.228. Our best model is YOLO11n at 960 px. Motorcycles are easy (0.835). The test set is small (80 images), so these numbers carry uncertainty. In video, the tracker sees the same rider in many frames, so a rider missed in one frame can be caught in the next.
 :::
 
 ## Per-Class Comparison
@@ -299,10 +388,10 @@ mAP50-95 is 0.220 vs 0.228. Our best model is YOLO11n at 960 px: it finds about 
 ![](img/fig06_test_per_class.png){width="100%"}
 
 - 960 px is better on **every class**.
-- Motorcycles easy, **riders are hard**.
+- Motorcycles are **easy** (big, clear shape); **riders are hard** (small, overlapping).
 
 ::: notes
-Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
+Biggest gain is on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84. Riders are small, overlap each other, and at night a helmet and dark hair can look alike.
 :::
 
 ## Where It Fails
@@ -314,6 +403,10 @@ Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
 - [**59%**]{.red} of no-helmet riders **missed**
 - Only **6%** called *helmet*
 - Hardest: **night**, small riders
+
+::: {.fragment}
+**Main issue:** riders are **missed**, not **mixed up**.
+:::
 :::
 
 ::: {.column width="55%"}
@@ -322,7 +415,7 @@ Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
 ::::
 
 ::: notes
-49 of 83 no-helmet riders missed, only 5 of 83 confused with helmet: the model misses riders, it rarely mixes up classes. The drop from validation (0.52) to test (0.42) is mainly a day to night shift: the test video is mostly at night through a car window.
+The confusion matrix compares predictions with the truth. 49 of 83 no-helmet riders were missed (predicted as background), only 5 of 83 were confused with helmet. The drop from validation (0.52) to test (0.42) is mainly a day to night shift: the test video is mostly at night through a car window, while training is mostly daytime.
 :::
 
 # Live Demo
@@ -333,8 +426,8 @@ Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
 
 :::: {.stats}
 ::: {.stat}
-[~51]{.num}
-[FPS on RTX 4060]{.lbl}
+[~51 FPS]{.num}
+[real-time on a laptop GPU]{.lbl}
 :::
 ::: {.stat .alert}
 [no_helmet]{.num}
@@ -350,7 +443,7 @@ Biggest gain on passenger: 0.17 to 0.24 mAP50. Motorcycles are around 0.84.
 These are our own Phnom Penh test photos, never seen in training. The model finds motorcycles and no-helmet riders in day and night scenes.
 Now run the live demo on our recorded video:
 python scripts/track_violations.py --video <video.mp4> --weights runs/yolo11n_960/weights/best.pt --mode own
-Point out: stable IDs, riders linked to bikes, red flag with reason, FPS in the terminal.
+Point out: each bike keeps its ID number, riders are linked to their bike, a violating bike turns red with the reason, FPS in the terminal, and the CSV of violations at the end.
 :::
 
 # Limits & Next Steps
@@ -361,13 +454,26 @@ Point out: stable IDs, riders linked to bikes, red flag with reason, FPS in the 
 
 | Limitation | Next step |
 |:--|:--|
-| Small test set | Record more video |
+| Small test set (80 images) | Record more video |
 | Weak at night | Add night data |
-| Few no-helmet boxes | More no-helmet data |
-| Body-sized boxes | Head labels, YOLO11s |
+| Few no-helmet boxes | Collect more no-helmet riders |
+| Whole-body boxes: helmet is a small part | Label **heads only**, try bigger YOLO11s |
 
 ::: notes
 Other limits: no passenger helmet labels, ID switches in crowded scenes. Next: tune the tracker and evaluate on a real Phnom Penh video with hand-counted violations.
+:::
+
+## Takeaways
+
+<div class="hline"></div>
+
+1. We built **our own Phnom Penh dataset** and **fixed data leakage**, so our results are honest.
+2. **Detect → Track → Decide** turns noisy single-frame detections into **one stable decision per bike**.
+3. Best model: **YOLO11n at 960 px**, real-time (~51 FPS), motorcycles found well (0.84 mAP50).
+4. Riders without helmets are still hard, especially **at night**: more data is the next step.
+
+::: notes
+Wrap up: automatic helmet and overloading checks for Cambodian roads are possible; the system is not perfect yet, and we know exactly what to improve.
 :::
 
 # Thank You {.unnumbered}

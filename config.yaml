@@ -86,7 +86,7 @@ track:
   # coco_only  = COCO model for motorcycles and persons (no helmet info!)
   #              -> only for testing the pipeline before you have a model
   mode: own
-  weights: null               # your trained model; null = best.pt of the train run
+  weights: models/best.pt     # final model (yolo11n_960, committed); null = best.pt of the train run
   coco_model: yolo11n.pt
   tracker: bytetrack.yaml     # Ultralytics' built-in ByteTrack settings
   imgsz: null                 # null = the size the model was trained with (640 or 960)
@@ -109,3 +109,24 @@ track:
   rider_percentile: 75        # robust rider estimate = this percentile of per-frame counts
   max_frames: null            # stop after N frames (useful for quick tests)
   output_dir: outputs/track
+
+# Local demo web app (python scripts/demo_app.py). Every other setting
+# (mode, conf, rule thresholds, ...) comes from the track: section above.
+demo_app:
+  weights: models/best.pt     # default model in the app = yolo11n_960 (best no_helmet recall);
+                              # models/*.pt and runs/*/weights/best.pt are also listed in the UI
+  output_dir: outputs/demo_app                # annotated images/videos and CSVs
+  host: 127.0.0.1                             # 127.0.0.1 = only this computer
+  port: 7860
+  video_max_frames: 300       # default frame limit for videos in the app (0 = whole video);
+                              # keeps the demo quick on a CPU-only laptop
+  # Clickable examples (missing files are skipped). The two videos are the
+  # held-out val (IMG_1854, day) and test (IMG_2030, night) videos: never trained on.
+  # Example images = clean frames cut from these videos automatically
+  # (saved in <output_dir>/examples), plus any extra images listed here.
+  example_images: []
+  example_frames_per_video: 2
+  example_videos:
+    - ../video/converted/IMG_1854.mp4
+    - ../video/converted/IMG_2030.mp4
+  figures_dir: report_figures   # figures + CAPTIONS.md shown in the "Training results" tab
