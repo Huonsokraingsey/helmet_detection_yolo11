@@ -11,3 +11,10 @@ runs_archive/
 *.mov
 *.MOV
 .ipynb_checkpoints/
+
+# Personal working notes (kept locally, not part of the submission)
+PRESENTATION_NOTES.md
+REPORT_NOTES.md
+Todo.md
+# Generated archive; the report_figures/ folder is the source of truth
+report_figures.zip
